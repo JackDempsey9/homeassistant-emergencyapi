@@ -78,6 +78,24 @@ class FeaturePoint(unittest.TestCase):
         f = point(138.6, -34.9, {"latitude": -34.9, "longitude": 138.6, "precision": "state"})
         self.assertIsNone(distance.feature_point(f))
 
+    def test_lga_and_postcode_keep_their_pin_but_have_no_distance(self):
+        for precision in ("lga", "postcode"):
+            with self.subTest(precision=precision):
+                f = point(138.6, -34.9, {"latitude": -34.9, "longitude": 138.6, "precision": precision})
+                self.assertEqual(distance.feature_point(f), (-34.9, 138.6))
+                self.assertIsNone(distance.feature_distance_km(f, *ADELAIDE))
+                self.assertEqual(distance.location_precision(f), precision)
+
+    def test_state_has_no_distance(self):
+        f = point(138.6, -34.9, {"latitude": -34.9, "longitude": 138.6, "precision": "state"})
+        self.assertIsNone(distance.feature_distance_km(f, *ADELAIDE))
+
+    def test_other_precisions_keep_their_distance(self):
+        for precision in ("exact", "address", "interpolated", "street", "grid_square", "locality", "unstated", "area_centre", None):
+            with self.subTest(precision=precision):
+                f = point(138.61, -34.93, {"precision": precision} if precision else {})
+                self.assertIsNotNone(distance.feature_distance_km(f, *ADELAIDE))
+
     def test_a_line_has_no_point(self):
         # DataQuoll publishes no location point for a line, and the integration makes none up.
         f = {"id": "l", "geometry": {"type": "LineString", "coordinates": [[150, -34], [151, -34]]}, "properties": {"location": {"precision": "exact"}}}
@@ -120,6 +138,14 @@ class Nearest(unittest.TestCase):
         km, f = distance.nearest_feature([a, b], *ADELAIDE)
         self.assertIs(f, b)
         self.assertEqual(km, 0.0)
+
+    def test_an_lga_or_postcode_centre_is_never_the_nearest(self):
+        lga = point(138.6007, -34.9285, {"precision": "lga"})       # at home, but only the council area's centre
+        postcode = point(138.6008, -34.9286, {"precision": "postcode"})
+        far = point(139.0, -35.0, {"precision": "locality"})
+        km, f = distance.nearest_feature([lga, postcode, far], *ADELAIDE)
+        self.assertIs(f, far)
+        self.assertIsNone(distance.nearest_feature([lga, postcode], *ADELAIDE))
 
     def test_none_when_nothing_has_a_point(self):
         self.assertIsNone(distance.nearest_feature([], *ADELAIDE))

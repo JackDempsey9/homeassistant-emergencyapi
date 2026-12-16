@@ -8,6 +8,8 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
     ATTR_EVENT_TYPE,
+    ATTR_INCOMPLETE,
+    ATTR_LOCATION_PRECISION,
     ATTR_MAX_SEVERITY,
     ATTR_SEVERITY,
     ATTR_WARNING_LEVEL,
@@ -16,7 +18,7 @@ from .const import (
     SEVERITY_ORDER,
 )
 from .coordinator import EmergencyAPICoordinator
-from .distance import nearest_feature
+from .distance import location_precision, nearest_feature
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -52,11 +54,12 @@ class EmergencyAPIIncidentCountSensor(CoordinatorEntity, SensorEntity):
     def extra_state_attributes(self) -> dict:
         incidents = self.coordinator.incidents
         if not incidents:
-            return {ATTR_MAX_SEVERITY: None}
+            return {ATTR_MAX_SEVERITY: None, ATTR_INCOMPLETE: False}
 
         severities = [(f.get("properties") or {}).get("severity", "Unknown") for f in incidents]
         max_sev = max(severities, key=lambda s: SEVERITY_ORDER.get(s, 0))
-        return {ATTR_MAX_SEVERITY: max_sev}
+        # The count stops at the limit the coordinator sends: incomplete says more records were within the radius.
+        return {ATTR_MAX_SEVERITY: max_sev, ATTR_INCOMPLETE: self.coordinator.incomplete}
 
 
 class EmergencyAPINearestSensor(CoordinatorEntity, SensorEntity):
@@ -91,4 +94,5 @@ class EmergencyAPINearestSensor(CoordinatorEntity, SensorEntity):
             ATTR_SEVERITY: props.get("severity"),
             ATTR_WARNING_LEVEL: props.get("warningLevel"),
             ATTR_WARNING_LEVEL_STATED: props.get("warningLevelStated"),
+            ATTR_LOCATION_PRECISION: location_precision(nearest[1]),
         }

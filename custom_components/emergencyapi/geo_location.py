@@ -8,7 +8,9 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
+    ATTR_DISTANCE,
     ATTR_EVENT_TYPE,
+    ATTR_LOCATION_PRECISION,
     ATTR_SEVERITY,
     ATTR_SOURCE_AGENCY,
     ATTR_SOURCE_STATE,
@@ -18,7 +20,7 @@ from .const import (
     DOMAIN,
 )
 from .coordinator import EmergencyAPICoordinator
-from .distance import feature_distance_km, feature_point
+from .distance import feature_distance_km, feature_point, location_precision
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -138,6 +140,9 @@ class EmergencyAPIGeoLocation(CoordinatorEntity, GeolocationEvent):
             ATTR_STATUS: props.get("status"),
             ATTR_SOURCE_STATE: source.get("state"),
             ATTR_SOURCE_AGENCY: source.get("agency"),
+            # HA shows a geo_location's distance as its state, which this entity uses for the event type instead.
+            ATTR_DISTANCE: self.distance,
+            ATTR_LOCATION_PRECISION: location_precision(feature),
         }
         if geom.get("type") in ("Polygon", "MultiPolygon", "GeometryCollection"):
             attrs["geometry_type"] = geom.get("type")

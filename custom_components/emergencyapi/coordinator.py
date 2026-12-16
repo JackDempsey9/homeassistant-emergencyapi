@@ -7,7 +7,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.exceptions import ConfigEntryAuthFailed
 
-from .const import API_BASE_URL, DOMAIN
+from .const import API_BASE_URL, DOMAIN, NEARBY_LIMIT
+from .levels import answer_incomplete
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -40,7 +41,7 @@ class EmergencyAPICoordinator(DataUpdateCoordinator):
     async def _async_update_data(self) -> dict:
         url = (
             f"{API_BASE_URL}/incidents/nearby"
-            f"?lat={self._latitude}&lng={self._longitude}&radius={self._radius}"
+            f"?lat={self._latitude}&lng={self._longitude}&radius={self._radius}&limit={NEARBY_LIMIT}"
         )
         headers = {"Authorization": f"Bearer {self._api_key}"}
 
@@ -98,3 +99,9 @@ class EmergencyAPICoordinator(DataUpdateCoordinator):
     @property
     def incident_count(self) -> int:
         return len(self.incidents)
+
+    @property
+    def incomplete(self) -> bool:
+        """The last answer may have left records out (more than NEARBY_LIMIT within the radius): the count stops at
+        the limit and the maximum warning level is unknown below a stated Emergency Warning (levels.py)."""
+        return answer_incomplete(self.data, NEARBY_LIMIT)

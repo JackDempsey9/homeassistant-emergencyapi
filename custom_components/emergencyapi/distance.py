@@ -4,14 +4,22 @@ DataQuoll's /incidents/nearby sends no `properties.distance`, so before v1.0.5 e
 point of a feature is the geometry's own point for a Point. For any other geometry it is the point DataQuoll
 publishes in `location.latitude` and `location.longitude` (the agency's point for an area, or the average of its
 outline), else a centroid of the geometry. A record at precision `state` has no place smaller than its state, so it
-has no point here. The distance is the great-circle (haversine) distance in km from the home point the coordinator
-sends to the API. Pure Python, no Home Assistant import, so tests/test_distance.py runs on its own.
+has no point here (no map pin). The distance is the great-circle (haversine) distance in km from the home point the
+coordinator sends to the API. A record at precision `state`, `lga` or `postcode` gets no distance and is never the
+nearest: its point is the centre of a whole state, council area or postcode, so a distance to 0.1 km would claim a
+place the agency never gave. `locality`, `street` and every other precision keep theirs. Pure Python, no Home
+Assistant import, so tests/test_distance.py runs on its own.
 """
 from __future__ import annotations
 
 import math
 
 EARTH_RADIUS_KM = 6371.0088  # IUGG mean Earth radius
+
+# location.precision values whose point is no place of the incident's own: no map pin.
+NO_POINT_PRECISIONS = ("state",)
+# location.precision values whose point is the centre of a large area: no distance, never the nearest.
+NO_DISTANCE_PRECISIONS = ("state", "lga", "postcode")
 
 
 def haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
@@ -83,7 +91,7 @@ def feature_point(feature: dict) -> tuple[float, float] | None:
     """The (lat, lng) of a feature, or None when it has no usable point."""
     props = feature.get("properties") or {}
     location = props.get("location") or {}
-    if location.get("precision") == "state":
+    if location.get("precision") in NO_POINT_PRECISIONS:
         return None
     geometry = feature.get("geometry")
     if isinstance(geometry, dict) and geometry.get("type") == "Point":
@@ -94,7 +102,16 @@ def feature_point(feature: dict) -> tuple[float, float] | None:
     return extract_centroid(geometry)
 
 
+def location_precision(feature: dict) -> str | None:
+    """The record's published location.precision, or None."""
+    location = (feature.get("properties") or {}).get("location") or {}
+    precision = location.get("precision")
+    return precision if isinstance(precision, str) else None
+
+
 def _raw_distance_km(feature: dict, home_lat, home_lng) -> float | None:
+    if location_precision(feature) in NO_DISTANCE_PRECISIONS:
+        return None
     home = _lat_lng(home_lat, home_lng)
     point = feature_point(feature)
     if home is None or point is None:
@@ -103,7 +120,8 @@ def _raw_distance_km(feature: dict, home_lat, home_lng) -> float | None:
 
 
 def feature_distance_km(feature: dict, home_lat, home_lng) -> float | None:
-    """km from home to the feature's point, rounded to 0.1 km, or None when either point is missing."""
+    """km from home to the feature's point, rounded to 0.1 km, or None when either point is missing or the precision
+    is state, lga or postcode."""
     km = _raw_distance_km(feature, home_lat, home_lng)
     return None if km is None else round(km, 1)
 
