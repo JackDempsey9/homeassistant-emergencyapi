@@ -72,7 +72,7 @@ class EmergencyAPICoordinator(DataUpdateCoordinator):
         except aiohttp.ClientError as err:
             raise UpdateFailed(f"Error communicating with DataQuoll: {err}") from err
 
-        features = data.get("features", [])
+        features = data.get("features") or []
         _LOGGER.debug("DataQuoll returned %d incidents within %d km", len(features), self._radius)
         # Recovered (or never rate limited): restore cadence and clear any notice.
         self.update_interval = self._base_interval
@@ -80,10 +80,20 @@ class EmergencyAPICoordinator(DataUpdateCoordinator):
         return data
 
     @property
+    def home_latitude(self) -> float:
+        """The latitude sent to /incidents/nearby: every distance is measured from here (distance.py)."""
+        return self._latitude
+
+    @property
+    def home_longitude(self) -> float:
+        """The longitude sent to /incidents/nearby."""
+        return self._longitude
+
+    @property
     def incidents(self) -> list[dict]:
         if self.data is None:
             return []
-        return self.data.get("features", [])
+        return self.data.get("features") or []
 
     @property
     def incident_count(self) -> int:
