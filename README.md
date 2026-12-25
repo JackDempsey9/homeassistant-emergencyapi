@@ -45,7 +45,7 @@ Powered by [DataQuoll](https://dataquoll.io) -- official government feeds, norma
 | `sensor.nearby_incidents` | Sensor | Count of active incidents within your radius, up to 500. Attributes: `max_severity`, `incomplete`. |
 | `sensor.nearest_emergency` | Sensor | Distance to the nearest incident (km). Attributes: `title`, `event_type`, `severity`, `warning_level`, `warning_level_stated` and `location_precision` of that incident. |
 
-Home Assistant makes each entity ID from the entity's name when the integration is first set up, so these are the usual IDs. If another entity already had the same ID, yours ends in `_2`. To see your IDs, open Settings > Devices & Services > Entities and search for DataQuoll. Each map pin's ID comes from the incident's title when it first appears, or from the incident's ID when it has no title.
+Home Assistant makes each entity ID from the entity's name when the integration is first set up, so these are the usual IDs. If another entity already had the same ID, yours ends in `_2`. To see your IDs, open Settings > Devices & Services > Entities and search for DataQuoll. Each map pin's ID comes from the incident's title when it first appears, or from the incident's ID when it has no title. A map pin is temporary: from v1.0.6 it is removed when its incident leaves the list, and it is not in the entity registry.
 
 ## Example automations
 

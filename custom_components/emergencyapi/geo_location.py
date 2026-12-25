@@ -4,6 +4,7 @@ import logging
 from homeassistant.components.geo_location import GeolocationEvent
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -33,27 +34,29 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     coordinator: EmergencyAPICoordinator = hass.data[DOMAIN][entry.entry_id]
-    known_ids: set[str] = set()
+
+    # Until v1.0.6 every pin was registered, and stayed in the entity registry after its incident ended (issue 3: one
+    # user had over 11,000). A pin has no unique_id now, so it is never registered. This clears the ones left behind.
+    registry = er.async_get(hass)
+    for registered in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if registered.domain == "geo_location":
+            registry.async_remove(registered.entity_id)
+
+    pins: dict[str, EmergencyAPIGeoLocation] = {}
 
     @callback
     def _async_update() -> None:
-        new_entities = []
-        current_ids = set()
+        # On a rate limit or a failed update the coordinator keeps the last incidents, so no pin goes with them.
+        current_ids = dict.fromkeys(f.get("id", "") for f in coordinator.incidents)
+        for incident_id in pins.keys() - current_ids.keys():
+            hass.async_create_task(pins.pop(incident_id).async_remove(force_remove=True))
+        new_pins = {i: EmergencyAPIGeoLocation(coordinator, i) for i in current_ids if i not in pins}
+        pins.update(new_pins)
+        if new_pins:
+            async_add_entities(new_pins.values())
 
-        for feature in coordinator.incidents:
-            incident_id = feature.get("id", "")
-            current_ids.add(incident_id)
-
-            if incident_id not in known_ids:
-                known_ids.add(incident_id)
-                new_entities.append(
-                    EmergencyAPIGeoLocation(coordinator, feature, incident_id)
-                )
-
-        if new_entities:
-            async_add_entities(new_entities)
-
-    coordinator.async_add_listener(_async_update)
+    # Unloaded with the entry: a listener left behind kept the old coordinator polling after a change of the options.
+    entry.async_on_unload(coordinator.async_add_listener(_async_update))
     _async_update()
 
 
@@ -64,12 +67,10 @@ class EmergencyAPIGeoLocation(CoordinatorEntity, GeolocationEvent):
     def __init__(
         self,
         coordinator: EmergencyAPICoordinator,
-        feature: dict,
         incident_id: str,
     ) -> None:
         super().__init__(coordinator)
         self._incident_id = incident_id
-        self._attr_unique_id = f"{DOMAIN}_{incident_id}"
 
     @property
     def _feature(self) -> dict | None:
