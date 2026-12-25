@@ -1,6 +1,6 @@
 # DataQuoll for Home Assistant
 
-**Last updated:** 2026-12-17
+**Last updated:** 2026-12-25
 
 **DataQuoll (formerly EmergencyAPI)** -- same integration, same API key, same entities; only the name and the web address have changed.
 
